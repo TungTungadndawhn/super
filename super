@@ -1,0 +1,164 @@
+-- 📌 LocalScript (StarterPlayerScripts)
+-- 🚀 Immortal VIP Ultimate: Anti Teleport + Anti Kick + Anti Reset + Max VIP + Bất tử tuyệt đối
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
+
+local player = Players.LocalPlayer
+local lastPos
+local teleportCooldown = false
+local teleportDelay = 1
+local reviveCooldown = false
+local reviveDelay = 1
+
+----------------------------------------------------------------
+-- 🔹 Helper: Revive / Reset character
+----------------------------------------------------------------
+local function revive(humanoid, reason)
+    if reviveCooldown then return end
+    reviveCooldown = true
+
+    pcall(function()
+        StarterGui:SetCore("ChatMakeSystemMessage", {
+            Text = "[ImmortalVIP] Phục hồi: " .. tostring(reason),
+            Color = Color3.fromRGB(255, 200, 50)
+        })
+    end)
+
+    if humanoid and humanoid.Parent then
+        humanoid.Health = humanoid.MaxHealth
+    else
+        player:LoadCharacter()
+        if lastPos and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            player.Character.HumanoidRootPart.CFrame = CFrame.new(lastPos)
+        end
+    end
+
+    task.delay(reviveDelay, function()
+        reviveCooldown = false
+    end)
+end
+
+----------------------------------------------------------------
+-- 🔹 Anti Teleport + Anti Server Teleport
+----------------------------------------------------------------
+local function isLegitMove(oldPos, newPos)
+    local maxStep = 8
+    return (newPos - oldPos).Magnitude <= maxStep
+end
+
+----------------------------------------------------------------
+-- 🔹 Setup Character: Max Protection + Immortal
+----------------------------------------------------------------
+local function setupChar(char)
+    local hrp = char:WaitForChild("HumanoidRootPart")
+    local humanoid = char:WaitForChild("Humanoid")
+    lastPos = hrp.Position
+
+    -- Anti Teleport
+    RunService.Heartbeat:Connect(function()
+        if hrp and hrp.Parent then
+            if not isLegitMove(lastPos, hrp.Position) and not teleportCooldown then
+                teleportCooldown = true
+                hrp.CFrame = CFrame.new(lastPos)
+                pcall(function()
+                    StarterGui:SetCore("ChatMakeSystemMessage", {
+                        Text = "[ImmortalVIP] Chống server teleport!",
+                        Color = Color3.fromRGB(255, 50, 50)
+                    })
+                end)
+                task.delay(teleportDelay, function()
+                    teleportCooldown = false
+                end)
+            else
+                lastPos = hrp.Position
+            end
+        end
+    end)
+
+    -- Anti Reset & Max VIP
+    humanoid.BreakJointsOnDeath = false
+    humanoid.Died:Connect(function()
+        revive(humanoid, "Bị chết (Died)")
+    end)
+    humanoid.HealthChanged:Connect(function(hp)
+        if hp < humanoid.MaxHealth then
+            humanoid.Health = humanoid.MaxHealth -- Bất tử tuyệt đối
+        end
+    end)
+    humanoid.AncestryChanged:Connect(function(_, parent)
+        if not parent then revive(nil, "Humanoid bị xóa") end
+    end)
+    hrp.AncestryChanged:Connect(function(_, parent)
+        if not parent then revive(humanoid, "HRP bị xóa") end
+    end)
+    char.DescendantRemoving:Connect(function(part)
+        if part == humanoid or part.Name == "HumanoidRootPart" then
+            revive(humanoid, "Một phần tử sống còn bị phá hoại")
+        end
+    end)
+    char.AncestryChanged:Connect(function(_, parent)
+        if not parent then revive(nil, "Character bị xóa") end
+    end)
+
+    -- Max VIP: chống ragdoll / anchored / trạng thái bất thường
+    humanoid:GetPropertyChangedSignal("PlatformStand"):Connect(function()
+        if humanoid.PlatformStand then
+            humanoid.PlatformStand = false
+            revive(humanoid, "Ragdoll (PlatformStand)")
+        end
+    end)
+    hrp:GetPropertyChangedSignal("Anchored"):Connect(function()
+        if hrp.Anchored then
+            hrp.Anchored = false
+            revive(humanoid, "HRP bị anchored")
+        end
+    end)
+    humanoid.StateChanged:Connect(function(_, newState)
+        local allowed = {
+            [Enum.HumanoidStateType.Running]=true,
+            [Enum.HumanoidStateType.Jumping]=true,
+            [Enum.HumanoidStateType.Freefall]=true,
+            [Enum.HumanoidStateType.Climbing]=true,
+            [Enum.HumanoidStateType.Landed]=true
+        }
+        if not allowed[newState] then
+            humanoid:ChangeState(Enum.HumanoidStateType.Running)
+            revive(humanoid, "State bất thường: "..tostring(newState))
+        end
+    end)
+end
+
+----------------------------------------------------------------
+-- 🔹 Anti Kick
+----------------------------------------------------------------
+getgenv().AntiKick = true
+getgenv().Notifications = true
+pcall(function()
+    loadstring(game:HttpGet("https://raw.githubusercontent.com/raavenkkj/anti-kick/main/anti-kick.lua"))()
+end)
+
+----------------------------------------------------------------
+-- 🔹 Anti Reset Menu
+----------------------------------------------------------------
+pcall(function() StarterGui:SetCore("ResetButtonCallback", false) end)
+
+----------------------------------------------------------------
+-- 🔹 Khởi động
+----------------------------------------------------------------
+player.CharacterAdded:Connect(function(char)
+    task.wait(0.5)
+    setupChar(char)
+end)
+if player.Character then
+    setupChar(player.Character)
+end
+
+-- Giám sát Humanoid bất thường
+RunService.Stepped:Connect(function()
+    local char = player.Character
+    if char and not char:FindFirstChildOfClass("Humanoid") then
+        revive(nil, "Humanoid biến mất bất thường")
+    end
+end)
